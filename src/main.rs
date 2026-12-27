@@ -1,23 +1,23 @@
 use crate::global::{GlobalState, RVimConfig, VIEvent};
-use anyhow::Error;
+use anyhow::{Error, anyhow};
 use dirs::cache_dir;
 use log::error;
-use rat_salsa::Control;
 #[cfg(feature = "term")]
 use rat_salsa::{
-    RunConfig, SalsaContext,
+    Control, RunConfig, SalsaContext,
     poll::{PollCrossterm, PollQuit, PollRendered, PollTasks},
     run_tui,
 };
+use rat_salsa_wgpu::WindowBounds;
 #[cfg(feature = "wgpu")]
 use rat_salsa_wgpu::{
-    RunConfig, SalsaContext,
+    Control, RunConfig, SalsaContext,
     backend::font::installed_mono_fonts,
     poll::{PollQuit, PollRendered, PollTasks},
     run_tui,
 };
 use rat_theme4::palette::Colors;
-use rat_theme4::{StyleName, WidgetStyle, create_salsa_theme};
+use rat_theme4::{StyleName, WidgetStyle, create_salsa_theme, salsa_themes};
 use rat_vim::vi_status::VIStatus;
 use rat_vim::{STYLE_FIND, STYLE_MATCHES, VI};
 use rat_widget::event::{HandleEvent, Regular, ct_event, event_flow};
@@ -85,8 +85,9 @@ fn main() -> Result<(), Error> {
             r = r.font_family(config.font.clone());
         }
         r = r.font_size(config.font_size.max(7));
-        if let Some(window) = config.window {
-            r = r.window_bounds(window);
+        if !config.window.is_empty() {
+            let w = config.window.parse::<WindowBounds>().expect("window");
+            r = r.window_bounds(w);
         }
         r
     };
@@ -94,7 +95,6 @@ fn main() -> Result<(), Error> {
     let run_cfg = RunConfig::default()?
         .poll(PollCrossterm)
         .poll(PollTasks::default())
-        // .poll(PollTimers::default())
         .poll(PollRendered)
         .poll(PollQuit);
 
@@ -319,7 +319,83 @@ fn event(
         ctx.handle_focus(event);
 
         match event {
+            ct_event!(resized) => event_flow!(Control::Changed),
             ct_event!(key press CONTROL-'q') => event_flow!({ Control::Quit }),
+            #[cfg(feature = "wgpu")]
+            ct_event!(keycode press F(11)) => event_flow!({
+                match ctx.window().fullscreen() {
+                    None => {
+                        ctx.window()
+                            .set_fullscreen(Some(winit::window::Fullscreen::Borderless(None)));
+                    }
+                    Some(_) => {
+                        ctx.window().set_fullscreen(None);
+                    }
+                }
+                Control::Changed
+            }),
+            ct_event!(keycode press F(8)) => event_flow!({
+                let themes = salsa_themes();
+                let pos = themes
+                    .iter()
+                    .position(|v| *v == ctx.theme.name())
+                    .unwrap_or(0);
+                let pos = (pos + 1) % themes.len();
+                ctx.theme = create_salsa_theme(&themes[pos]);
+                ctx.cfg.theme = themes[pos].to_string();
+                Control::Changed
+            }),
+            ct_event!(keycode press SHIFT-F(8)) => event_flow!({
+                let themes = salsa_themes();
+                let pos = themes
+                    .iter()
+                    .position(|v| *v == ctx.theme.name())
+                    .unwrap_or(0);
+                let pos = if pos == 0 {
+                    themes.len().saturating_sub(1)
+                } else {
+                    pos - 1
+                };
+                ctx.theme = create_salsa_theme(&themes[pos]);
+                ctx.cfg.theme = themes[pos].to_string();
+                Control::Changed
+            }),
+            #[cfg(feature = "wgpu")]
+            ct_event!(keycode press CONTROL-F(8)) => event_flow!({
+                let font = ctx.font_family();
+                let installed = installed_mono_fonts();
+
+                let idx = installed.iter().position(|v| v == &font);
+                let new_idx = if let Some(idx) = idx {
+                    if idx + 1 >= installed.len() {
+                        0
+                    } else {
+                        idx + 1
+                    }
+                } else {
+                    0
+                };
+                _ = ctx.set_font_family(installed[new_idx].as_str());
+                Control::Changed
+            }),
+            #[cfg(feature = "wgpu")]
+            ct_event!(keycode press CONTROL_SHIFT-F(8)) => event_flow!({
+                let font = ctx.font_family();
+                let installed = installed_mono_fonts();
+
+                let idx = installed.iter().position(|v| v == &font);
+                let new_idx = if let Some(idx) = idx {
+                    if idx == 0 {
+                        installed.len().saturating_sub(1)
+                    } else {
+                        idx - 1
+                    }
+                } else {
+                    0
+                };
+                _ = ctx.set_font_family(installed[new_idx].as_str());
+                Control::Changed
+            }),
             _ => {}
         }
 

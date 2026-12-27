@@ -8,7 +8,7 @@ use rat_salsa::{
 };
 #[cfg(feature = "wgpu")]
 use rat_salsa_wgpu::{
-    SalsaAppContext, TryAsRef,
+    SalsaAppContext, SalsaContext, TryAsRef,
     event::{QuitEvent, RenderedEvent, WindowEventState, winit_to_crossterm_event},
 };
 use rat_theme4::palette::Palette;
