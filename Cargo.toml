@@ -1,0 +1,50 @@
+[package]
+name = "rvim"
+version = "0.1.0"
+edition = "2024"
+description = "µ-vim"
+license = "MIT/Apache-2.0"
+repository = "https://github.com/thscharler/rvim"
+authors = ["thscharler <thscharler@gmail.com>"]
+readme = "readme.md"
+keywords = ["ratatui", "input", "event-loop"]
+categories = ["text-editors"]
+exclude = [".idea/*", ".gitignore"]
+
+[features]
+default = []
+wgpu = ["rat-salsa-wgpu", "winit"]
+term = ["rat-salsa"]
+
+[dependencies]
+anyhow = "1.0"
+log = "0.4"
+rust-ini = "0.21"
+fern = "0.7"
+dirs = "7.0"
+glob = "0.3"
+ignore = "0.4"
+crossbeam = "0.8"
+sys-locale = "0.3"
+try_as = "0.1"
+winit = { version = "0.30", optional = true }
+
+ratatui = { version = "0.30", features = ["crossterm"] }
+
+rat-salsa = { version = "4.1", features = ["dialog_widgets"], optional = true }
+rat-salsa-wgpu = { version = "2.0", features = ["dialog_widgets"], optional = true }
+rat-widget = { version = "4.1", features = ["user_directories"] }
+rat-theme4 = { version = "5.0" }
+rat-vim = { version = "0.2" }
+
+[[bin]]
+name = "rw"
+path = "src/main.rs"
+required-features = ["wgpu"]
+
+[[bin]]
+name = "rv"
+path = "src/main.rs"
+required-features = ["term"]
+
+[lints]
