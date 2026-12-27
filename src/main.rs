@@ -5,17 +5,20 @@ use dirs::cache_dir;
 use log::{debug, error};
 #[cfg(feature = "term")]
 use rat_salsa::TermInit;
-use rat_salsa::dialog_stack::msgdialog::{msg_dialog_event, msg_dialog_render};
 #[cfg(feature = "term")]
 use rat_salsa::{
     Control, RunConfig, SalsaContext,
+    dialog_stack::msgdialog::{msg_dialog_event, msg_dialog_render},
     poll::{PollCrossterm, PollRendered},
     run_tui,
 };
 #[cfg(feature = "wgpu")]
 use rat_salsa_wgpu::{
-    Control, RunConfig, SalsaContext, WindowBounds, backend::cursor::CursorStyle,
-    poll::PollRendered, run_tui,
+    Control, RunConfig, SalsaContext, WindowBounds,
+    backend::cursor::CursorStyle,
+    dialog_stack::msgdialog::{msg_dialog_event, msg_dialog_render},
+    poll::PollRendered,
+    run_tui,
 };
 #[cfg(feature = "wgpu")]
 use rat_theme4::RatWidgetColor;
