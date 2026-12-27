@@ -66,6 +66,10 @@ fn main() -> Result<(), Error> {
         }
         load.get(0).cloned()
     };
+    if let Some(file) = &config.load_file {
+        let n = file.file_name().map(|v| v.to_string_lossy());
+        config.load_name = n.map(|v| v.to_string()).unwrap_or_default();
+    }
 
     let theme = create_salsa_theme(&config.theme);
 
@@ -198,6 +202,7 @@ pub fn render(
         .normal_style(normal_style)
         .insert_style(insert_style)
         .visual_style(visual_style)
+        .start(ctx.cfg.load_name.as_str())
         .render(r[1], buf, &mut (&mut state.edit, &mut state.edit_vi));
 
     ctx.set_screen_cursor(state.edit_vi.screen_cursor().or(state.edit.screen_cursor()));

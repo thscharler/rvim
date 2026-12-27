@@ -119,6 +119,7 @@ pub struct RVimConfig {
     pub font_size: u32,
     pub window: String,
 
+    pub load_name: String,
     pub load_file: Option<PathBuf>,
 
     pub wrap: TextWrap,
@@ -137,9 +138,10 @@ impl Default for RVimConfig {
             font: Default::default(),
             font_size: 20,
             window: Default::default(),
-            load_file: None,
+            load_name: Default::default(),
+            load_file: Default::default(),
             line_nr: true,
-            wrap: TextWrap::Shift,
+            wrap: Default::default(),
             split: Default::default(),
         }
     }
@@ -236,6 +238,7 @@ impl RVimConfig {
                     font,
                     font_size,
                     window,
+                    load_name: Default::default(),
                     load_file: None,
                     wrap,
                     line_nr: linenr,
