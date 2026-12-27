@@ -1,3 +1,4 @@
+use crate::Scenery;
 use anyhow::Error;
 use dirs::config_dir;
 use ini::Ini;
@@ -121,8 +122,8 @@ pub struct RVimConfig {
     pub load_file: Option<PathBuf>,
 
     pub wrap: TextWrap,
-    pub linenr: bool,
-    pub infos: bool,
+    pub line_nr: bool,
+    pub split: (Vec<u16>, Vec<u16>),
 }
 
 impl Default for RVimConfig {
@@ -137,20 +138,19 @@ impl Default for RVimConfig {
             font_size: 20,
             window: Default::default(),
             load_file: None,
-            linenr: true,
-            infos: false,
-
+            line_nr: true,
             wrap: TextWrap::Shift,
+            split: Default::default(),
         }
     }
 }
 
 impl RVimConfig {
-    pub fn store(&self) -> Result<(), Error> {
+    pub fn store(&self, state: &Scenery) -> Result<(), Error> {
         if let Some(config_dir) = config_dir() {
-            let config_path = config_dir.join("logscroll");
+            let config_path = config_dir.join("rvim");
             create_dir_all(&config_path)?;
-            let config = config_path.join("logscroll.ini");
+            let config = config_path.join("rvim.ini");
 
             let mut ini = if config.exists() {
                 Ini::load_from_file(&config)?
@@ -162,8 +162,27 @@ impl RVimConfig {
             sec.set("theme", self.theme.clone());
             sec.set("font", self.font.clone());
             sec.set("font-size", self.font_size.to_string());
-            sec.set("linenr", self.linenr.to_string());
-            sec.set("infos", self.infos.to_string());
+            sec.set("linenr", self.line_nr.to_string());
+
+            let mut buf = String::new();
+            let mut first = true;
+            for l in state.split.area_lengths() {
+                if !first {
+                    buf.push(',');
+                }
+                buf.push_str(l.to_string().as_str());
+                first = false;
+            }
+            buf.push(';');
+            let mut first = true;
+            for l in state.split.hidden_lengths() {
+                if !first {
+                    buf.push(',');
+                }
+                buf.push_str(l.to_string().as_str());
+                first = false;
+            }
+            sec.set("split", buf);
 
             ini.write_to_file(config)?;
         }
@@ -193,11 +212,23 @@ impl RVimConfig {
                     .unwrap_or_default()
                     .parse()
                     .unwrap_or(true);
-                let infos = sec
-                    .get("infos")
-                    .unwrap_or_default()
-                    .parse()
-                    .unwrap_or(false);
+
+                let mut split_areas = Vec::default();
+                let mut split_hidden = Vec::default();
+                if let Some(split) = sec.get("split") {
+                    let mut s = split.split(';');
+                    let areas = s.next().unwrap_or_default();
+                    let hidden = s.next().unwrap_or_default();
+
+                    split_areas = areas
+                        .split(',')
+                        .map(|v| v.parse::<u16>().unwrap_or(1))
+                        .collect::<Vec<_>>();
+                    split_hidden = hidden
+                        .split(',')
+                        .map(|v| v.parse::<u16>().unwrap_or(1))
+                        .collect::<Vec<_>>();
+                }
 
                 Ok(RVimConfig {
                     loc: Default::default(),
@@ -207,8 +238,8 @@ impl RVimConfig {
                     window,
                     load_file: None,
                     wrap,
-                    linenr,
-                    infos,
+                    line_nr: linenr,
+                    split: (split_areas, split_hidden),
                 })
             } else {
                 Ok(RVimConfig::default())

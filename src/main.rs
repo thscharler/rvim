@@ -22,7 +22,7 @@ use rat_theme4::palette::Colors;
 use rat_theme4::{StyleName, WidgetStyle, create_salsa_theme};
 use rat_vim::vi_status::VIStatus;
 use rat_vim::{STYLE_FIND, STYLE_MATCHES, VI};
-use rat_widget::event::{HandleEvent, Regular, event_flow};
+use rat_widget::event::{HandleEvent, Regular, ct_event, event_flow};
 use rat_widget::focus::{FocusBuilder, FocusFlag, HasFocus};
 use rat_widget::list::ListState;
 use rat_widget::scrolled::Scroll;
@@ -102,7 +102,7 @@ fn main() -> Result<(), Error> {
 
     run_tui(init, render, event, error, &mut global, &mut state, run_cfg)?;
 
-    global.cfg.store()?;
+    global.cfg.store(&state)?;
 
     Ok(())
 }
@@ -117,15 +117,12 @@ pub struct Scenery {
 
 impl Default for Scenery {
     fn default() -> Self {
-        let mut z = Self {
+        Self {
             split: Default::default(),
             edit: Default::default(),
             edit_vi: Default::default(),
             info: Default::default(),
-        };
-        z.split
-            .restore_lengths(&[55, 0], &[0, 25], Direction::Horizontal);
-        z
+        }
     }
 }
 
@@ -135,6 +132,16 @@ pub fn init(state: &mut Scenery, ctx: &mut GlobalState) -> Result<(), Error> {
         state.edit.set_text(load);
     }
     state.edit.focus.set(true);
+
+    if !ctx.cfg.split.0.is_empty() {
+        state
+            .split
+            .restore_lengths(&ctx.cfg.split.0, &ctx.cfg.split.1, Direction::Horizontal);
+    } else {
+        state
+            .split
+            .restore_lengths(&[55, 0], &[0, 25], Direction::Horizontal);
+    }
 
     Ok(())
 }
@@ -226,6 +233,18 @@ fn event(
 
         event_flow!(handle_system(event, ctx)?);
         event_flow!(handle_global(event, ctx)?);
+
+        match event {
+            ct_event!(keycode press F(4)) => event_flow!({
+                if state.split.is_hidden(1) {
+                    state.split.show_split(1);
+                } else {
+                    state.split.hide_split(1);
+                }
+                Control::Changed
+            }),
+            _ => {}
+        }
 
         event_flow!(state.split.handle(event, Regular));
         event_flow!(state.edit.handle(event, &mut state.edit_vi)?);
