@@ -88,6 +88,7 @@ pub fn render_infos(
         format!("mk.j_ix  {:#?}", state.edit_vi.marks.jump_idx),
         format!("mk.sync  {:#?}", state.edit_vi.marks.sync),
         format!("vi.blk   {:#?}", state.edit_vi.visual.block),
+        format!("vi.drag  {:#?}", state.edit_vi.visual.drag_start),
         format!("vi.anch  {:#?}", state.edit_vi.visual.anchor),
         format!("vi.lead  {:#?}", state.edit_vi.visual.lead),
         format!(
