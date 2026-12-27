@@ -3,19 +3,29 @@ use dirs::config_dir;
 use ini::Ini;
 #[cfg(feature = "term")]
 use rat_salsa::{
-    SalsaAppContext, SalsaContext, TryAsRef,
+    Control, SalsaAppContext, SalsaContext, TryAsRef,
     event::{QuitEvent, RenderedEvent},
 };
 #[cfg(feature = "wgpu")]
 use rat_salsa_wgpu::{
-    SalsaAppContext, SalsaContext, TryAsRef,
+    Control, SalsaAppContext, SalsaContext, TryAsRef,
+    backend::font::installed_mono_fonts,
     event::{QuitEvent, RenderedEvent, WindowEventState, winit_to_crossterm_event},
 };
+#[cfg(feature = "wgpu")]
+use rat_theme4::RatWidgetColor;
 use rat_theme4::palette::Palette;
 use rat_theme4::theme::SalsaTheme;
+use rat_theme4::{create_salsa_theme, salsa_themes};
+use rat_widget::event::{ct_event, event_flow};
 use rat_widget::text::Locale;
 use rat_widget::textarea::TextWrap;
 use ratatui::crossterm::event::Event;
+#[cfg(feature = "wgpu")]
+use ratatui::style::Color;
+#[cfg(feature = "wgpu")]
+use std::cmp::max;
+use std::fs::create_dir_all;
 use std::path::PathBuf;
 use std::str::FromStr;
 use sys_locale::get_locale;
@@ -112,6 +122,7 @@ pub struct RVimConfig {
 
     pub wrap: TextWrap,
     pub linenr: bool,
+    pub infos: bool,
 }
 
 impl Default for RVimConfig {
@@ -126,36 +137,67 @@ impl Default for RVimConfig {
             font_size: 20,
             window: Default::default(),
             load_file: None,
+            linenr: true,
+            infos: false,
+
             wrap: TextWrap::Shift,
-            linenr: false,
         }
     }
 }
 
 impl RVimConfig {
+    pub fn store(&self) -> Result<(), Error> {
+        if let Some(config_dir) = config_dir() {
+            let config_path = config_dir.join("logscroll");
+            create_dir_all(&config_path)?;
+            let config = config_path.join("logscroll.ini");
+
+            let mut ini = if config.exists() {
+                Ini::load_from_file(&config)?
+            } else {
+                Ini::default()
+            };
+
+            let mut sec = ini.with_section(Some("ui"));
+            sec.set("theme", self.theme.clone());
+            sec.set("font", self.font.clone());
+            sec.set("font-size", self.font_size.to_string());
+            sec.set("linenr", self.linenr.to_string());
+            sec.set("infos", self.infos.to_string());
+
+            ini.write_to_file(config)?;
+        }
+        Ok(())
+    }
+
     pub fn load() -> Result<RVimConfig, Error> {
         if let Some(config) = config_dir() {
             let config = config.join("rvim").join("rvim.ini");
             if config.exists() {
-                let ini = Ini::load_from_file(config)?;
-                let sec = ini.general_section();
+                let mut ini = Ini::load_from_file(config)?;
+                let sec = ini.with_section(Some("ui"));
 
                 let theme = sec.get("theme").unwrap_or("Imperial").to_string();
 
-                let font = sec.get("font").unwrap_or("").trim().to_string();
+                let font = sec.get("font").unwrap_or_default().trim().to_string();
                 let font_size = sec
                     .get("font-size")
-                    .unwrap_or("20")
+                    .unwrap_or_default()
                     .parse()
                     .unwrap_or(20u32);
-                let window = sec.get("window").unwrap_or("").to_string();
+                let window = sec.get("window").unwrap_or_default().to_string();
 
                 let wrap = parse_wrap(sec.get("wrap_text").unwrap_or_default());
                 let linenr = sec
-                    .get("show_linenr")
-                    .unwrap_or("true")
+                    .get("linenr")
+                    .unwrap_or_default()
                     .parse()
                     .unwrap_or(true);
+                let infos = sec
+                    .get("infos")
+                    .unwrap_or_default()
+                    .parse()
+                    .unwrap_or(false);
 
                 Ok(RVimConfig {
                     loc: Default::default(),
@@ -166,6 +208,7 @@ impl RVimConfig {
                     load_file: None,
                     wrap,
                     linenr,
+                    infos,
                 })
             } else {
                 Ok(RVimConfig::default())
@@ -189,4 +232,130 @@ fn parse_wrap(txt: &str) -> TextWrap {
     } else {
         TextWrap::default()
     }
+}
+
+#[allow(unused)]
+pub fn handle_system(event: &Event, ctx: &mut GlobalState) -> Result<Control<VIEvent>, Error> {
+    match event {
+        ct_event!(resized) => event_flow!({
+            #[cfg(feature = "wgpu")]
+            {
+                ctx.cfg.window = ctx.window_bounds().to_string();
+            }
+            Control::Changed
+        }),
+        ct_event!(key press CONTROL-'q') => event_flow!({ Control::Quit }),
+        _ => {}
+    }
+
+    Ok(Control::Continue)
+}
+
+pub fn handle_global(event: &Event, ctx: &mut GlobalState) -> Result<Control<VIEvent>, Error> {
+    match event {
+        #[cfg(feature = "wgpu")]
+        ct_event!(keycode press F(11)) => event_flow!({
+            match ctx.window().fullscreen() {
+                None => {
+                    ctx.window()
+                        .set_fullscreen(Some(winit::window::Fullscreen::Borderless(None)));
+                }
+                Some(_) => {
+                    ctx.window().set_fullscreen(None);
+                }
+            }
+            Control::Changed
+        }),
+        ct_event!(keycode press F(8)) => event_flow!({
+            let themes = salsa_themes();
+            let pos = themes
+                .iter()
+                .position(|v| *v == ctx.theme.name())
+                .unwrap_or(0);
+            let pos = (pos + 1) % themes.len();
+            ctx.theme = create_salsa_theme(&themes[pos]);
+            #[cfg(feature = "wgpu")]
+            {
+                ctx.set_bg_color(ctx.theme.p.color_alias(Color::CONTAINER_BASE_BG));
+            }
+            ctx.cfg.theme = themes[pos].to_string();
+            Control::Changed
+        }),
+        ct_event!(keycode press SHIFT-F(8)) => event_flow!({
+            let themes = salsa_themes();
+            let pos = themes
+                .iter()
+                .position(|v| *v == ctx.theme.name())
+                .unwrap_or(0);
+            let pos = if pos == 0 {
+                themes.len().saturating_sub(1)
+            } else {
+                pos - 1
+            };
+            ctx.theme = create_salsa_theme(&themes[pos]);
+            #[cfg(feature = "wgpu")]
+            {
+                ctx.set_bg_color(ctx.theme.p.color_alias(Color::CONTAINER_BASE_BG));
+            }
+            ctx.cfg.theme = themes[pos].to_string();
+            Control::Changed
+        }),
+        #[cfg(feature = "wgpu")]
+        ct_event!(keycode press ALT-F(8)) => event_flow!({
+            let font_size = ctx.font_size();
+            let new_font_size = font_size + 1;
+            ctx.set_font_size(new_font_size);
+            ctx.cfg.font_size = new_font_size;
+            Control::Changed
+        }),
+        #[cfg(feature = "wgpu")]
+        ct_event!(keycode press ALT_SHIFT-F(8)) => event_flow!({
+            let font_size = ctx.font_size();
+            let new_font_size = max(8, font_size - 1);
+            ctx.set_font_size(new_font_size);
+            ctx.cfg.font_size = new_font_size;
+            Control::Changed
+        }),
+        #[cfg(feature = "wgpu")]
+        ct_event!(keycode press CONTROL-F(8)) => event_flow!({
+            let font = ctx.font_family();
+            let installed = installed_mono_fonts();
+
+            let idx = installed.iter().position(|v| v == &font);
+            let new_idx = if let Some(idx) = idx {
+                if idx + 1 >= installed.len() {
+                    0
+                } else {
+                    idx + 1
+                }
+            } else {
+                0
+            };
+            _ = ctx.set_font_family(installed[new_idx].as_str());
+            ctx.cfg.font = installed[new_idx].clone();
+            Control::Changed
+        }),
+        #[cfg(feature = "wgpu")]
+        ct_event!(keycode press CONTROL_SHIFT-F(8)) => event_flow!({
+            let font = ctx.font_family();
+            let installed = installed_mono_fonts();
+
+            let idx = installed.iter().position(|v| v == &font);
+            let new_idx = if let Some(idx) = idx {
+                if idx == 0 {
+                    installed.len().saturating_sub(1)
+                } else {
+                    idx - 1
+                }
+            } else {
+                0
+            };
+            _ = ctx.set_font_family(installed[new_idx].as_str());
+            ctx.cfg.font = installed[new_idx].clone();
+            Control::Changed
+        }),
+        _ => {}
+    }
+
+    Ok(Control::Continue)
 }
