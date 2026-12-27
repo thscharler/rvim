@@ -5,6 +5,7 @@ use dirs::cache_dir;
 use log::{debug, error};
 #[cfg(feature = "term")]
 use rat_salsa::TermInit;
+use rat_salsa::dialog_stack::msgdialog::{msg_dialog_event, msg_dialog_render};
 #[cfg(feature = "term")]
 use rat_salsa::{
     Control, RunConfig, SalsaContext,
@@ -24,7 +25,9 @@ use rat_vim::vi_status::VIStatus;
 use rat_vim::{STYLE_FIND, STYLE_MATCHES, VI};
 use rat_widget::event::{HandleEvent, Regular, ct_event, event_flow};
 use rat_widget::focus::{FocusBuilder, FocusFlag, HasFocus};
+use rat_widget::layout::LayoutOuter;
 use rat_widget::list::ListState;
+use rat_widget::msgdialog::MsgDialogState;
 use rat_widget::scrolled::Scroll;
 use rat_widget::splitter::{ResizeConstraint, Split, SplitResize, SplitState, SplitType};
 use rat_widget::text::HasScreenCursor;
@@ -134,6 +137,7 @@ pub fn init(state: &mut Scenery, ctx: &mut GlobalState) -> Result<(), Error> {
     if let Some(load_file) = &ctx.cfg.load_file {
         let load = fs::read_to_string(load_file)?;
         state.edit.set_text(load);
+        state.edit_vi.yank.file = ctx.cfg.load_name.clone();
     }
     state.edit.focus.set(true);
 
@@ -262,10 +266,24 @@ fn event(
 fn error(
     error: Error, //
     _state: &mut Scenery,
-    _ctx: &mut GlobalState,
+    ctx: &mut GlobalState,
 ) -> Result<Control<VIEvent>, Error> {
+    let state = MsgDialogState::new();
+    state.append(format!("{:?}", error).as_str());
+
+    ctx.dialogs().push(
+        msg_dialog_render(
+            LayoutOuter::new()
+                .width(Constraint::Percentage(40))
+                .height(Constraint::Percentage(40))
+                .center(),
+            ctx.theme.style(WidgetStyle::MSG_DIALOG),
+        ),
+        msg_dialog_event(|| VIEvent::NoOp),
+        state,
+    );
     error!("{:?}", error);
-    Ok(Control::Continue)
+    Ok(Control::Changed)
 }
 
 fn setup_logging() -> Result<(), Error> {
