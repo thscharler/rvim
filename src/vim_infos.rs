@@ -21,6 +21,7 @@ pub fn render_infos(
     List::new([
         format!("mode     {:?}", state.edit_vi.mode),
         format!("cmd      {:?}", state.edit_vi.cmd_str),
+        format!("cmd.unkn {:?}", state.edit_vi.cmd_unknown),
         format!("cmd.pars {:?}", state.edit_vi.cmd_parsed),
         format!("cmd.exec {:#?}", state.edit_vi.cmd_executed),
         format!("rpt      {:#?}", state.edit_vi.repeat_cmd),
