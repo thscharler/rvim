@@ -316,15 +316,18 @@ fn setup_logging() -> Result<(), Error> {
 
         _ = fs::remove_file(&log_file);
         fern::Dispatch::new()
+            .level_for("wgpu_core", log::LevelFilter::Info)
+            .level_for("wgpu_hal", log::LevelFilter::Info)
+            .level_for("naga", log::LevelFilter::Info)
+            .level_for("rat_wgpu", log::LevelFilter::Info)
             .format(|out, message, record| {
-                if record.target().starts_with("wgpu_core::")
-                    || record.target().starts_with("wgpu_hal::")
-                    || record.target().starts_with("naga::")
-                {
-                    // noop
-                } else {
-                    out.finish(format_args!("{}: {}", record.target(), message))
-                }
+                out.finish(format_args!(
+                    "TGT {:?}:{:?}:{:?}: {}",
+                    record.target(),
+                    record.module_path(),
+                    record.level(),
+                    message
+                ))
             })
             .chain(fern::log_file(&log_file)?)
             .apply()?;
