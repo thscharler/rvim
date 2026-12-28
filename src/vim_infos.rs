@@ -1,6 +1,10 @@
 use crate::Scenery;
 use crate::global::GlobalState;
 use anyhow::Error;
+#[cfg(feature = "term")]
+use rat_salsa::SalsaContext;
+#[cfg(feature = "wgpu")]
+use rat_salsa_wgpu::SalsaContext;
 use rat_theme4::WidgetStyle;
 use rat_widget::list::{List, ListStyle};
 use rat_widget::scrolled::Scroll;

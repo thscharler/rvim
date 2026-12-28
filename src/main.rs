@@ -1,8 +1,9 @@
 use crate::global::{GlobalState, RVimConfig, VIEvent, handle_global, handle_system};
+use crate::parse_core::{ParserError, parse_str, token};
 use crate::vim_infos::render_infos;
 use anyhow::Error;
 use dirs::cache_dir;
-use log::{debug, error};
+use log::error;
 #[cfg(feature = "term")]
 use rat_salsa::TermInit;
 #[cfg(feature = "term")]
@@ -24,10 +25,10 @@ use rat_salsa_wgpu::{
 use rat_theme4::RatWidgetColor;
 use rat_theme4::palette::Colors;
 use rat_theme4::{StyleName, WidgetStyle, create_salsa_theme};
+use rat_vim::event::VimOutcome;
 use rat_vim::vi_status::VIStatus;
-use rat_vim::vim_data::CommandState;
 use rat_vim::{STYLE_FIND, STYLE_MATCHES, VI};
-use rat_widget::event::{HandleEvent, Regular, TextOutcome, ct_event, event_flow};
+use rat_widget::event::{HandleEvent, Regular, ct_event, event_flow};
 use rat_widget::focus::{FocusBuilder, FocusFlag, HasFocus};
 use rat_widget::layout::LayoutOuter;
 use rat_widget::list::ListState;
@@ -35,7 +36,7 @@ use rat_widget::msgdialog::MsgDialogState;
 use rat_widget::scrolled::Scroll;
 use rat_widget::splitter::{ResizeConstraint, Split, SplitResize, SplitState, SplitType};
 use rat_widget::text::HasScreenCursor;
-use rat_widget::textarea::{TextArea, TextAreaState};
+use rat_widget::textarea::{TextArea, TextAreaState, TextWrap};
 use ratatui::buffer::Buffer;
 #[cfg(feature = "term")]
 use ratatui::crossterm::cursor::SetCursorStyle;
@@ -50,6 +51,7 @@ use std::fs::create_dir_all;
 use std::path::PathBuf;
 
 mod global;
+mod parse_core;
 mod vim_infos;
 
 fn main() -> Result<(), Error> {
@@ -189,7 +191,9 @@ pub fn render(
         .styles(ctx.theme.style(WidgetStyle::TEXTAREA))
         .render(state.split.widget_areas[0], buf, &mut state.edit);
 
-    render_infos(state.split.widget_areas[1], buf, state, ctx)?;
+    if !state.split.widget_areas[1].is_empty() {
+        render_infos(state.split.widget_areas[1], buf, state, ctx)?;
+    }
 
     let normal_style = ctx
         .theme
@@ -210,7 +214,10 @@ pub fn render(
         .normal_style(normal_style)
         .insert_style(insert_style)
         .visual_style(visual_style)
+        .start(format!("R {:05.0?} ", ctx.last_render()))
+        .start(format!("E {:05.0?} ", ctx.last_event()))
         .start(ctx.cfg.load_name.as_str())
+        .start(" ")
         .render(r[1], buf, &mut (&mut state.edit, &mut state.edit_vi));
 
     ctx.set_screen_cursor(state.edit_vi.screen_cursor().or(state.edit.screen_cursor()));
@@ -260,23 +267,65 @@ fn event(
         }
 
         event_flow!(state.split.handle(event, Regular));
+
         event_flow!(match state.edit.handle(event, &mut state.edit_vi)? {
-            TextOutcome::Changed => {
-                if state.edit_vi.cmd_parsed == CommandState::Unknown
-                    && state.edit_vi.cmd_unknown.starts_with("ü")
-                {
-                    state.edit_vi.retry_unknown();
+            VimOutcome::Invalid => {
+                match parse_cmd(&state.edit_vi.cmd_unknown) {
+                    Ok(v) => v,
+                    Err(ParserError::Incomplete) => {
+                        state.edit_vi.retry_unknown();
+                        Control::Changed
+                    }
+                    Err(ParserError::Invalid) => Control::Changed,
                 }
-                TextOutcome::Changed
             }
-            r => {
-                r
-            }
+            r => r.into(),
         });
+
         event_flow!(state.info.handle(event, Regular));
     }
 
+    match event {
+        VIEvent::SaveFile => {}
+        VIEvent::SetTextWrap(w) => event_flow!({
+            state.edit.set_text_wrap(*w);
+            Control::Changed
+        }),
+        _ => {}
+    }
+
     Ok(Control::Continue)
+}
+
+fn parse_cmd(mut cmd: &str) -> Result<Control<VIEvent>, ParserError> {
+    let cmd = &mut cmd;
+    match token(cmd)? {
+        ':' => {
+            if parse_str(cmd, "w")? {
+                return Ok(Control::Event(VIEvent::SaveFile));
+            } else if parse_str(cmd, "x")? || parse_str(cmd, "q")? {
+                return Ok(Control::Quit);
+            } else if parse_str(cmd, "se")? {
+                if parse_str(cmd, "wrap")? && parse_str(cmd, "=")? {
+                    let v = match token(cmd)? {
+                        v @ ('0' | '1' | '2') => v,
+                        _ => Err(ParserError::Invalid)?,
+                    };
+                    parse_str(cmd, "\n")?;
+                    match v {
+                        '0' => return Ok(Control::Event(VIEvent::SetTextWrap(TextWrap::Shift))),
+                        '1' => return Ok(Control::Event(VIEvent::SetTextWrap(TextWrap::Word(8)))),
+                        '2' => return Ok(Control::Event(VIEvent::SetTextWrap(TextWrap::Hard))),
+                        _ => unreachable!(),
+                    }
+                } else {
+                    return Err(ParserError::Incomplete);
+                }
+            }
+        }
+        _ => {}
+    }
+    Err(ParserError::Invalid)
 }
 
 fn error(

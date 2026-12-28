@@ -71,6 +71,9 @@ pub enum VIEvent {
     Rendered,
     Quit,
     StoreConfig,
+
+    SaveFile,
+    SetTextWrap(TextWrap),
 }
 
 impl From<RenderedEvent> for VIEvent {
