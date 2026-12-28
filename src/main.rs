@@ -25,8 +25,9 @@ use rat_theme4::RatWidgetColor;
 use rat_theme4::palette::Colors;
 use rat_theme4::{StyleName, WidgetStyle, create_salsa_theme};
 use rat_vim::vi_status::VIStatus;
+use rat_vim::vim_data::CommandState;
 use rat_vim::{STYLE_FIND, STYLE_MATCHES, VI};
-use rat_widget::event::{HandleEvent, Regular, ct_event, event_flow};
+use rat_widget::event::{HandleEvent, Regular, TextOutcome, ct_event, event_flow};
 use rat_widget::focus::{FocusBuilder, FocusFlag, HasFocus};
 use rat_widget::layout::LayoutOuter;
 use rat_widget::list::ListState;
@@ -259,7 +260,19 @@ fn event(
         }
 
         event_flow!(state.split.handle(event, Regular));
-        event_flow!(state.edit.handle(event, &mut state.edit_vi)?);
+        event_flow!(match state.edit.handle(event, &mut state.edit_vi)? {
+            TextOutcome::Changed => {
+                if state.edit_vi.cmd_parsed == CommandState::Unknown
+                    && state.edit_vi.cmd_unknown.starts_with("ü")
+                {
+                    state.edit_vi.retry_unknown();
+                }
+                TextOutcome::Changed
+            }
+            r => {
+                r
+            }
+        });
         event_flow!(state.info.handle(event, Regular));
     }
 
