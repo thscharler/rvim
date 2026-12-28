@@ -45,7 +45,7 @@ pub fn render_infos(
         format!("fnd.sync {:#?}", state.edit_vi.finds.sync),
         format!(".*.term  {:#?}", state.edit_vi.matches.term),
         format!(".*.dir   {:#?}", state.edit_vi.matches.dir),
-        format!(".*.tmp   {:#?}", state.edit_vi.matches.tmp),
+        format!(".*.tmp   {:#?}", state.edit_vi.matches.preview),
         format!(".*.ix    {:#?}", state.edit_vi.matches.idx),
         format!(
             ".*.ls    {:#?}",
@@ -61,8 +61,6 @@ pub fn render_infos(
         format!(".*.sync  {:#?}", state.edit_vi.matches.sync),
         format!("mk.marks {:#?}", state.edit_vi.marks.list),
         format!("mk.ins   {:#?}", state.edit_vi.marks.insert),
-        format!("mk.anch  {:#?}", state.edit_vi.marks.visual_anchor),
-        format!("mk.lead  {:#?}", state.edit_vi.marks.visual_lead),
         format!(
             "mk.chg   {:#?}",
             state
@@ -92,6 +90,8 @@ pub fn render_infos(
         format!("vi.drag  {:#?}", state.edit_vi.visual.drag_start),
         format!("vi.anch  {:#?}", state.edit_vi.visual.anchor),
         format!("vi.lead  {:#?}", state.edit_vi.visual.lead),
+        format!("vi.old_a {:#?}", state.edit_vi.visual.last_anchor),
+        format!("mk.old_l {:#?}", state.edit_vi.visual.last_lead),
         format!(
             "vi.ls    {:#?}",
             state
