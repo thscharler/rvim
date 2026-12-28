@@ -322,8 +322,7 @@ fn setup_logging() -> Result<(), Error> {
             .level_for("rat_wgpu", log::LevelFilter::Info)
             .format(|out, message, record| {
                 out.finish(format_args!(
-                    "TGT {:?}:{:?}:{:?}: {}",
-                    record.target(),
+                    "{:?}:{:?}: {}",
                     record.module_path(),
                     record.level(),
                     message
